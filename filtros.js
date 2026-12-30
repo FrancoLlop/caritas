@@ -1,0 +1,104 @@
+// Filtros que modifican la imagen de la cámara (no ponen un objeto encima)
+import * as THREE from 'three';
+
+export function crearFiltros(video) {
+  const u = {
+    camara: { value: null },
+    tam: { value: new THREE.Vector2() },
+    bocaGrande: { value: 0 }, rayosX: { value: 0 }, hayCara: { value: 0 },
+    boca: { value: new THREE.Vector2() },
+    ojoA: { value: new THREE.Vector2() }, ojoB: { value: new THREE.Vector2() },
+    nariz: { value: new THREE.Vector2() },
+    ancho: { value: 1 }, angulo: { value: 0 }
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms: u, depthTest: false, depthWrite: false,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D camara;
+      uniform vec2 tam, boca, ojoA, ojoB, nariz;
+      uniform float bocaGrande, rayosX, hayCara, ancho, angulo;
+      varying vec2 vUv;
+
+      // Posición respecto de un punto, medida en anchos de cara y sin la inclinación
+      vec2 local(vec2 p, vec2 c) {
+        vec2 d = (p - c) / ancho;
+        float s = sin(angulo), k = cos(angulo);
+        return vec2(k * d.x + s * d.y, -s * d.x + k * d.y);
+      }
+      float ovalo(vec2 d, vec2 r) { return 1.0 - smoothstep(0.85, 1.1, length(d / r)); }
+
+      void main() {
+        vec2 p = vUv * tam;
+        if (bocaGrande > 0.5 && hayCara > 0.5) {
+          float r = length(local(p, boca) / vec2(0.42, 0.3));
+          if (r < 1.0) p = boca + (p - boca) * mix(0.45, 1.0, smoothstep(0.0, 1.0, r));
+        }
+        // La imagen va espejada, como en una selfie
+        vec3 color = texture2D(camara, vec2(1.0 - p.x / tam.x, p.y / tam.y)).rgb;
+
+        if (rayosX > 0.5) {
+          float gris = 1.0 - dot(color, vec3(0.3, 0.59, 0.11));
+          color = vec3(0.1, 0.55, 0.8) * gris * 0.7;
+          if (hayCara > 0.5) {
+            vec2 n = local(p, nariz);
+            // Calavera: cráneo y mandíbula
+            float hueso = max(ovalo(n - vec2(0.0, 0.3), vec2(0.5, 0.55)),
+                              ovalo(n - vec2(0.0, -0.3), vec2(0.34, 0.3)));
+            color = mix(color, vec3(0.82, 0.93, 0.95) * (0.75 + 0.25 * gris), hueso * 0.85);
+            // Huecos de los ojos y la nariz
+            float hueco = max(ovalo(local(p, ojoA), vec2(0.15, 0.13)),
+                              ovalo(local(p, ojoB), vec2(0.15, 0.13)));
+            hueco = max(hueco, ovalo(vec2(abs(n.x) - 0.035, n.y), vec2(0.035, 0.08)));
+            // Dientes
+            vec2 b = local(p, boca);
+            if (abs(b.x) < 0.22 && abs(b.y) < 0.085) {
+              float linea = step(abs(fract(b.x / 0.055) - 0.5), 0.09);
+              hueco = max(hueco, max(linea, step(abs(b.y), 0.012)));
+            }
+            color = mix(color, vec3(0.01, 0.05, 0.09), hueco);
+          }
+        }
+        gl_FragColor = vec4(color, 1.0);
+      }`
+  });
+  const fondo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  fondo.renderOrder = -2;
+  fondo.visible = false;
+
+  return {
+    fondo,
+    // activos: nombres de los filtros encendidos; punto(i): punto de la cara en píxeles
+    actualizar(activos, punto) {
+      fondo.visible = activos.size > 0;
+      if (!fondo.visible) return;
+      const W = video.videoWidth, H = video.videoHeight;
+      if (u.tam.value.x !== W || u.tam.value.y !== H) {
+        u.camara.value?.dispose();
+        u.camara.value = new THREE.VideoTexture(video);
+        u.tam.value.set(W, H);
+        fondo.position.set(W / 2, H / 2, 0);
+        fondo.scale.set(W, H, 1);
+      }
+      u.bocaGrande.value = activos.has('boca') ? 1 : 0;
+      u.rayosX.value = activos.has('rayosx') ? 1 : 0;
+      u.hayCara.value = punto ? 1 : 0;
+      if (!punto) return;
+      const medio = (destino, a, b) => {
+        const p = punto(a), q = punto(b);
+        destino.set((p.x + q.x) / 2, (p.y + q.y) / 2);
+      };
+      medio(u.boca.value, 13, 14);
+      medio(u.ojoA.value, 33, 133);
+      medio(u.ojoB.value, 362, 263);
+      medio(u.nariz.value, 4, 4);
+      u.ancho.value = punto(234).distanceTo(punto(454));
+      u.angulo.value = Math.atan2(u.ojoA.value.y - u.ojoB.value.y, u.ojoA.value.x - u.ojoB.value.x);
+    }
+  };
+}

@@ -3,5 +3,7 @@ import lentes from './lentes.js';
 import narizPayaso from './nariz_payaso.js';
 import sombreroPaja from './sombrero_paja.js';
 import sombreroBlanco from './sombrero_blanco.js';
+import bocaGrande from './boca_grande.js';
+import rayosX from './rayos_x.js';
 
-export const efectos = [lentes, narizPayaso, sombreroPaja, sombreroBlanco];
+export const efectos = [lentes, narizPayaso, sombreroPaja, sombreroBlanco, bocaGrande, rayosX];

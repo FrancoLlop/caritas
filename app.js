@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 import { efectos } from './efectos/lista.js';
+import { crearFiltros } from './filtros.js';
 
 const video = document.getElementById('video');
 const lienzo = document.getElementById('lienzo');
@@ -25,6 +26,8 @@ cabeza.renderOrder = -1;
 cabeza.visible = false;
 escena.add(cabeza);
 const activos = new Map(); // efecto -> dibujo en pantalla
+const filtros = crearFiltros(video);
+escena.add(filtros.fondo);
 
 // Deja el modelo midiendo 1 de ancho y centrado en su punto de apoyo
 function normalizar(modelo, efecto) {
@@ -51,6 +54,7 @@ function imagenPlana(textura) {
 function crearDibujo(efecto) {
   const raiz = new THREE.Group();
   raiz.visible = false;
+  if (efecto.filtro) return raiz; // los filtros no dibujan un objeto
   const prueba = normalizar(efecto.modeloDePrueba(THREE), efecto);
   raiz.add(prueba);
   const reemplazar = (objeto, es3D) => {
@@ -179,11 +183,15 @@ async function arrancar() {
     if (cara) {
       const giro = giroDeCabeza(resultado.facialTransformationMatrixes[0]);
       acomodarCabeza(cara, giro);
-      for (const [efecto, objeto] of activos) acomodar(objeto, efecto, cara, giro);
+      for (const [efecto, objeto] of activos) {
+        if (!efecto.filtro) acomodar(objeto, efecto, cara, giro);
+      }
     } else {
       cabeza.visible = false;
       for (const objeto of activos.values()) objeto.visible = false;
     }
+    const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
+    filtros.actualizar(encendidos, cara && ((i) => punto(cara, i)));
     renderer.render(escena, camara);
     requestAnimationFrame(cuadro);
   }
