@@ -9,7 +9,8 @@ import ojosSaltones from './ojos_saltones.js';
 import caraFinita from './cara_finita.js';
 import caraInflada from './cara_inflada.js';
 import orejasPerro from './orejas_perro.js';
+import dalmata from './dalmata.js';
 import orejasGato from './orejas_gato.js';
 import orejasConejo from './orejas_conejo.js';
 
-export const efectos = [orejasPerro, orejasGato, orejasConejo, lentes, narizPayaso, sombreroPaja, sombreroBlanco, bocaGrande, rayosX, ojosSaltones, caraFinita, caraInflada];
+export const efectos = [orejasPerro, dalmata, orejasGato, orejasConejo, lentes, narizPayaso, sombreroPaja, sombreroBlanco, bocaGrande, rayosX, ojosSaltones, caraFinita, caraInflada];
