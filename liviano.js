@@ -25,6 +25,7 @@ export async function crearDetectorLiviano(archivos) {
     runningMode: 'VIDEO'
   });
   let previos = null;
+  let cerrada = null; // distancia nariz-boca con la boca cerrada
 
   return {
     detectForVideo(fuente, tiempo) {
@@ -38,7 +39,7 @@ export async function crearDetectorLiviano(archivos) {
       });
       previos = puntos;
 
-      const [ojoA, ojoB, nariz] = puntos;
+      const [ojoA, ojoB, nariz, boca] = puntos;
       const eje = ojoB.clone().sub(ojoA);
       const entreOjos = ojoA.clone().add(ojoB).multiplyScalar(0.5);
       const inclinacion = Math.atan2(eje.y, eje.x);
@@ -48,9 +49,16 @@ export async function crearDetectorLiviano(archivos) {
       const ancho = eje.length() / (0.44 * Math.cos(giro));
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, giro, inclinacion, 'ZYX'));
 
+      // El detector chico no ve los labios: si la boca se aleja de la nariz, se abrió
+      const separacion = nariz.distanceTo(boca) / eje.length();
+      cerrada = cerrada === null || separacion < cerrada ? separacion : cerrada + (separacion - cerrada) * 0.005;
+      const abertura = Math.max(0, separacion - cerrada * 1.12) * 0.8;
+
       const cara = [];
       for (const [indice, xyz] of Object.entries(MODELO)) {
-        const v = new THREE.Vector3(...xyz).applyQuaternion(q).multiplyScalar(ancho);
+        const v = new THREE.Vector3(...xyz);
+        if (indice === '14') v.y -= abertura;
+        v.applyQuaternion(q).multiplyScalar(ancho);
         cara[indice] = { x: (entreOjos.x + v.x) / W, y: 1 - (entreOjos.y + v.y) / H, z: -v.z / W };
       }
       // Los costados de la cara

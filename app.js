@@ -148,11 +148,16 @@ function acomodar(objeto, efecto, cara, giro) {
     objeto.quaternion.copy(giro);
   }
   objeto.visible = true;
-  if (efecto.animar) animar(objeto, efecto, anchoCara);
+  if (efecto.animar) {
+    // local(i): dónde está el punto i de la cara, visto desde el efecto
+    const inversa = giro.clone().invert();
+    const local = (i) => punto(cara, i).sub(objeto.position).applyQuaternion(inversa).divideScalar(anchoCara);
+    animar(objeto, efecto, anchoCara, local);
+  }
 }
 
 // Le pasa a la animación el tiempo y cuánto se movió la cabeza desde el cuadro anterior
-function animar(objeto, efecto, anchoCara) {
+function animar(objeto, efecto, anchoCara, local) {
   const t = performance.now() / 1000;
   const antes = objeto.userData.antes || { t, x: objeto.position.x, y: objeto.position.y };
   const dt = Math.min(t - antes.t, 0.1);
@@ -160,7 +165,7 @@ function animar(objeto, efecto, anchoCara) {
   const vy = (objeto.position.y - antes.y) / anchoCara;
   objeto.userData.antes = { t, x: objeto.position.x, y: objeto.position.y };
   // children[0] es el envoltorio; adentro está lo que armó el efecto
-  efecto.animar(objeto.children[0].children[0], { t, dt, vx, vy });
+  efecto.animar(objeto.children[0].children[0], { t, dt, vx, vy, local });
 }
 
 function acomodarCabeza(cara, giro) {
