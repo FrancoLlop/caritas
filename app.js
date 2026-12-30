@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 import { efectos } from './efectos/lista.js';
 import { crearFiltros } from './filtros.js';
+import { crearDetectorLiviano } from './liviano.js';
 import { sinFondoTrasero } from './efectos/recortar.js';
 
 const video = document.getElementById('video');
@@ -11,7 +12,7 @@ const aviso = document.getElementById('aviso');
 const botones = document.getElementById('botones');
 
 const tactil = matchMedia('(pointer: coarse)').matches; // celu o tablet
-const LADO_VISTA = tactil ? 480 : 960; // lado más largo de la vista en vivo
+let LADO_VISTA = tactil ? 480 : 960; // lado más largo de la vista en vivo
 const vista = document.createElement('canvas');  // imagen achicada, para ir fluido
 const grande = document.createElement('canvas'); // imagen completa, para la foto
 let W = 0, H = 0; // tamaño de la imagen que se está procesando
@@ -249,7 +250,32 @@ async function abrirCamara() {
 }
 
 // Con ?fps al final de la dirección muestra los cuadros por segundo
-const medir = new URLSearchParams(location.search).has('fps');
+const opciones = new URLSearchParams(location.search);
+const medir = opciones.has('fps');
+// Modo liviano: se activa solo si el celu va lento (o agregando ?liviano; ?completo lo evita)
+let modo = 'completo';
+let listoDesde = 0, contados = 0;
+
+async function pasarALiviano(archivos) {
+  if (modo === 'liviano') return;
+  modo = 'liviano';
+  aviso.textContent = 'Activando modo liviano…';
+  try {
+    detector = await crearDetectorLiviano(archivos);
+    LADO_VISTA = 360;
+    try { localStorage.setItem('caritas-liviano', '1'); } catch {}
+    aviso.textContent = '';
+  } catch (e) {
+    modo = 'completo';
+    aviso.textContent = 'No se pudo activar el modo liviano: ' + e.message;
+  }
+}
+
+function prefiereLiviano() {
+  if (opciones.has('completo')) return false;
+  if (opciones.has('liviano')) return true;
+  try { return localStorage.getItem('caritas-liviano') === '1'; } catch { return false; }
+}
 
 async function arrancar() {
   video.srcObject = await abrirCamara();
@@ -257,7 +283,7 @@ async function arrancar() {
   botonFoto.disabled = false;
   aviso.textContent = 'Cargando efectos…';
 
-  let ultimo = -1, cuadros = 0, desde = performance.now();
+  let archivos = null, ultimo = -1, cuadros = 0, desde = performance.now();
   function cuadro() {
     requestAnimationFrame(cuadro);
     // Solo trabajamos cuando la cámara trae una imagen nueva
@@ -266,14 +292,23 @@ async function arrancar() {
     const escala = Math.min(1, LADO_VISTA / Math.max(video.videoWidth, video.videoHeight));
     procesar(vista, Math.round(video.videoWidth * escala), Math.round(video.videoHeight * escala));
     cuadros++;
+    // Durante 5 segundos medimos la velocidad del detector completo
+    if (listoDesde && modo === 'completo') {
+      contados++;
+      const pasado = performance.now() - listoDesde;
+      if (pasado > 5000) {
+        listoDesde = 0;
+        if (tactil && !opciones.has('completo') && contados / (pasado / 1000) < 10) pasarALiviano(archivos);
+      }
+    }
     if (medir && performance.now() - desde > 1000) {
-      aviso.textContent = `${cuadros} fps · ${W}x${H}`;
+      aviso.textContent = `${cuadros} fps · ${W}x${H} · ${modo}`;
       cuadros = 0; desde = performance.now();
     }
   }
   cuadro(); // la cámara ya se ve mientras carga la detección de caras
 
-  const archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
   // En el celu usamos la placa gráfica (GPU); en la compu, el procesador
   crearDetector = (delegate) => FaceLandmarker.createFromOptions(archivos, {
     baseOptions: {
@@ -284,8 +319,10 @@ async function arrancar() {
     numFaces: 1,
     outputFacialTransformationMatrixes: true
   });
+  if (prefiereLiviano()) return pasarALiviano(archivos);
   detector = await crearDetector(tactil ? 'GPU' : 'CPU').catch(() => crearDetector('CPU'));
   aviso.textContent = '';
+  listoDesde = performance.now();
 }
 
 const problemas = {
