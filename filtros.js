@@ -6,6 +6,8 @@ export function crearFiltros(video) {
     camara: { value: null },
     tam: { value: new THREE.Vector2() },
     bocaGrande: { value: 0 }, rayosX: { value: 0 }, hayCara: { value: 0 },
+    ojos: { value: 0 }, finita: { value: 0 }, inflada: { value: 0 },
+    centro: { value: new THREE.Vector2() },
     boca: { value: new THREE.Vector2() },
     ojoA: { value: new THREE.Vector2() }, ojoB: { value: new THREE.Vector2() },
     nariz: { value: new THREE.Vector2() },
@@ -23,6 +25,8 @@ export function crearFiltros(video) {
       uniform sampler2D camara;
       uniform vec2 tam, boca, ojoA, ojoB, nariz;
       uniform float bocaGrande, rayosX, hayCara, ancho, angulo;
+      uniform float ojos, finita, inflada;
+      uniform vec2 centro;
       varying vec2 vUv;
 
       // Posición respecto de un punto, medida en anchos de cara y sin la inclinación
@@ -33,11 +37,26 @@ export function crearFiltros(video) {
       }
       float ovalo(vec2 d, vec2 r) { return 1.0 - smoothstep(0.85, 1.1, length(d / r)); }
 
+      // Deforma la zona ovalada alrededor de c. escala < 1 agranda, > 1 achica
+      vec2 deformar(vec2 p, vec2 c, vec2 radio, vec2 escala) {
+        vec2 d = local(p, c);
+        float r = length(d / radio);
+        if (r >= 1.0) return p;
+        d *= mix(escala, vec2(1.0), smoothstep(0.0, 1.0, r));
+        float s = sin(angulo), k = cos(angulo);
+        return c + vec2(k * d.x - s * d.y, s * d.x + k * d.y) * ancho;
+      }
+
       void main() {
         vec2 p = vUv * tam;
-        if (bocaGrande > 0.5 && hayCara > 0.5) {
-          float r = length(local(p, boca) / vec2(0.42, 0.3));
-          if (r < 1.0) p = boca + (p - boca) * mix(0.45, 1.0, smoothstep(0.0, 1.0, r));
+        if (hayCara > 0.5) {
+          if (inflada > 0.5) p = deformar(p, centro, vec2(0.85, 1.05), vec2(0.65));
+          if (finita > 0.5) p = deformar(p, centro, vec2(0.85, 1.05), vec2(1.5, 1.0));
+          if (ojos > 0.5) {
+            p = deformar(p, ojoA, vec2(0.23, 0.2), vec2(0.45));
+            p = deformar(p, ojoB, vec2(0.23, 0.2), vec2(0.45));
+          }
+          if (bocaGrande > 0.5) p = deformar(p, boca, vec2(0.42, 0.3), vec2(0.45));
         }
         // La imagen va espejada, como en una selfie
         vec3 color = texture2D(camara, vec2(1.0 - p.x / tam.x, p.y / tam.y)).rgb;
@@ -87,6 +106,9 @@ export function crearFiltros(video) {
       }
       u.bocaGrande.value = activos.has('boca') ? 1 : 0;
       u.rayosX.value = activos.has('rayosx') ? 1 : 0;
+      u.ojos.value = activos.has('ojos') ? 1 : 0;
+      u.finita.value = activos.has('finita') ? 1 : 0;
+      u.inflada.value = activos.has('inflada') ? 1 : 0;
       u.hayCara.value = punto ? 1 : 0;
       if (!punto) return;
       const medio = (destino, a, b) => {
@@ -97,6 +119,7 @@ export function crearFiltros(video) {
       medio(u.ojoA.value, 33, 133);
       medio(u.ojoB.value, 362, 263);
       medio(u.nariz.value, 4, 4);
+      medio(u.centro.value, 10, 152);
       u.ancho.value = punto(234).distanceTo(punto(454));
       u.angulo.value = Math.atan2(u.ojoA.value.y - u.ojoB.value.y, u.ojoA.value.x - u.ojoB.value.x);
     }
