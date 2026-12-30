@@ -15,6 +15,11 @@ const tactil = matchMedia('(pointer: coarse)').matches; // celu o tablet
 let LADO_VISTA = tactil ? 480 : 960; // lado más largo de la vista en vivo
 const vista = document.createElement('canvas');  // imagen achicada, para ir fluido
 const grande = document.createElement('canvas'); // imagen completa, para la foto
+// Copia chiquita solo para el detector. Vive en memoria común (no en la placa gráfica),
+// porque en celulares viejos traer la imagen de vuelta desde la placa es lentísimo
+const entrada = document.createElement('canvas');
+const lapizEntrada = entrada.getContext('2d', { willReadFrequently: true });
+let ultimoResultado = null, saltear = 0, msDetector = 0, msDibujo = 0;
 let W = 0, H = 0; // tamaño de la imagen que se está procesando
 const renderer = new THREE.WebGLRenderer({ canvas: lienzo, alpha: true, antialias: !tactil });
 const escena = new THREE.Scene();
@@ -191,7 +196,7 @@ let detector = null;
 let crearDetector = null;
 let fallando = false;
 
-function procesar(fuente, ancho, alto) {
+function procesar(fuente, ancho, alto, esFoto = false) {
   if (fuente.width !== ancho || fuente.height !== alto) {
     fuente.width = ancho;
     fuente.height = alto;
@@ -204,15 +209,27 @@ function procesar(fuente, ancho, alto) {
     camara.updateProjectionMatrix();
   }
 
-  let resultado = null;
-  if (detector) {
+  // Si el detector es lento, no se usa en todos los cuadros: así la imagen sigue fluida
+  if (detector && (esFoto || saltear <= 0)) {
+    const antes = performance.now();
+    const lado = modo === 'liviano' ? 256 : 480;
+    const escala = lado / Math.max(ancho, alto);
+    const an = Math.round(ancho * escala), al = Math.round(alto * escala);
+    if (entrada.width !== an || entrada.height !== al) { entrada.width = an; entrada.height = al; }
+    lapizEntrada.drawImage(video, 0, 0, an, al);
     try {
-      resultado = detector.detectForVideo(fuente, performance.now());
+      ultimoResultado = detector.detectForVideo(entrada, performance.now());
     } catch (e) {
       console.error(e);
       if (!fallando) usarProcesador(); // la placa gráfica falló
     }
+    msDetector = performance.now() - antes;
+    saltear = msDetector > 90 ? 3 : msDetector > 55 ? 2 : msDetector > 30 ? 1 : 0;
+  } else {
+    saltear--;
   }
+  const resultado = ultimoResultado;
+  const antesDeDibujar = performance.now();
   const cara = resultado?.faceLandmarks[0];
   if (cara) {
     const giro = giroDeCabeza(resultado.facialTransformationMatrixes[0]);
@@ -227,6 +244,7 @@ function procesar(fuente, ancho, alto) {
   const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
   filtros.actualizar(fuente, encendidos, cara && ((i) => punto(cara, i)));
   renderer.render(escena, camara);
+  msDibujo = performance.now() - antesDeDibujar;
 }
 
 async function usarProcesador() {
@@ -242,7 +260,7 @@ async function usarProcesador() {
 // La foto se procesa con la imagen en resolución completa
 const botonFoto = document.getElementById('foto');
 botonFoto.onclick = () => {
-  procesar(grande, video.videoWidth, video.videoHeight);
+  procesar(grande, video.videoWidth, video.videoHeight, true);
   lienzo.toBlob((blob) => {
     const enlace = document.createElement('a');
     enlace.href = URL.createObjectURL(blob);
@@ -321,7 +339,7 @@ async function arrancar() {
       }
     }
     if (medir && performance.now() - desde > 1000) {
-      aviso.textContent = `${cuadros} fps · ${W}x${H} · ${modo}`;
+      aviso.textContent = `${cuadros} fps · ${W}x${H} · ${modo} · cara ${Math.round(msDetector)} ms · dibujo ${Math.round(msDibujo)} ms`;
       cuadros = 0; desde = performance.now();
     }
   }
