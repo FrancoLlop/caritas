@@ -123,6 +123,29 @@ function acomodarCabeza(cara, giro) {
   cabeza.visible = true;
 }
 
+// Junta la cámara (espejada) con los efectos y la descarga como imagen
+const botonFoto = document.getElementById('foto');
+botonFoto.onclick = () => {
+  const foto = document.createElement('canvas');
+  foto.width = video.videoWidth;
+  foto.height = video.videoHeight;
+  const c = foto.getContext('2d');
+  c.save();
+  c.translate(foto.width, 0);
+  c.scale(-1, 1);
+  c.drawImage(video, 0, 0);
+  c.restore();
+  renderer.render(escena, camara); // redibuja justo antes de copiar
+  c.drawImage(lienzo, 0, 0, foto.width, foto.height);
+  foto.toBlob((blob) => {
+    const enlace = document.createElement('a');
+    enlace.href = URL.createObjectURL(blob);
+    enlace.download = `caritas-${Date.now()}.jpg`;
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
+  }, 'image/jpeg', 0.92);
+};
+
 async function arrancar() {
   if (!navigator.mediaDevices) throw new Error('la cámara solo funciona con https o en localhost');
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
@@ -137,6 +160,7 @@ async function arrancar() {
     outputFacialTransformationMatrixes: true
   });
   aviso.textContent = '';
+  botonFoto.disabled = false;
 
   let ancho = 0, alto = 0;
   function cuadro() {

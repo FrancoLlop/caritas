@@ -30,7 +30,7 @@ export default {
   imagen: 'sombrero_paja.png',
   punto: 10,                        // arriba de la frente
   ancho: 1.9,                       // tamaño respecto del ancho de la cara
-  desplazamiento: [0, 0.1, -0.38],  // subir y llevar hacia atrás
+  desplazamiento: [0, -0.04, -0.38], // altura y hacia atrás
   origenPropio: true,               // se apoya en la base de la copa
   modeloDePrueba(THREE) {
     const tonos = new THREE.DataTexture(new Uint8Array([120, 190, 255]), 3, 1, THREE.RedFormat);
