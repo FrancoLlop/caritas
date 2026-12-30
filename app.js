@@ -80,6 +80,7 @@ function crearDibujo(efecto) {
   const raiz = new THREE.Group();
   raiz.visible = false;
   if (efecto.filtro) return raiz; // los filtros no dibujan un objeto
+  if (efecto.pantalla) return crearPantalla();
   const prueba = normalizar(efecto.modeloDePrueba(THREE), efecto);
   raiz.add(prueba);
   if (!efecto.modelo) return raiz; // dibujado en código, no busca archivos
@@ -101,6 +102,40 @@ function crearDibujo(efecto) {
       (t) => reemplazar(imagenPlana(t), false), undefined, () => {})
   );
   return raiz;
+}
+
+// Plano que tapa toda la imagen, para efectos que se dibujan sobre la pantalla
+function crearPantalla() {
+  const lienzo2d = document.createElement('canvas');
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false });
+  const plano = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  plano.renderOrder = 10;
+  plano.userData = { lienzo2d };
+  return plano;
+}
+
+function actualizarPantalla(plano, efecto, cara) {
+  const { lienzo2d } = plano.userData;
+  const escala = Math.min(1, 480 / Math.max(W, H));
+  const an = Math.round(W * escala), al = Math.round(H * escala);
+  if (!plano.material.map || lienzo2d.width !== an || lienzo2d.height !== al) {
+    lienzo2d.width = an; lienzo2d.height = al;
+    plano.material.map?.dispose();
+    plano.material.map = new THREE.CanvasTexture(lienzo2d);
+    plano.material.map.colorSpace = THREE.SRGBColorSpace;
+    plano.material.needsUpdate = true;
+  }
+  let datos = null;
+  if (cara) {
+    const nariz = punto(cara, 4);
+    datos = { x: nariz.x * escala, y: (H - nariz.y) * escala,
+      ancho: punto(cara, 234).distanceTo(punto(cara, 454)) * escala };
+  }
+  efecto.pantalla(lienzo2d.getContext('2d'), an, al, performance.now() / 1000, datos);
+  plano.material.map.needsUpdate = true;
+  plano.position.set(W / 2, H / 2, 0);
+  plano.scale.set(W, H, 1);
+  plano.visible = true;
 }
 
 for (const efecto of efectos) {
@@ -235,11 +270,14 @@ function procesar(fuente, ancho, alto, esFoto = false) {
     const giro = giroDeCabeza(resultado.facialTransformationMatrixes[0]);
     acomodarCabeza(cara, giro);
     for (const [efecto, objeto] of activos) {
-      if (!efecto.filtro) acomodar(objeto, efecto, cara, giro);
+      if (!efecto.filtro && !efecto.pantalla) acomodar(objeto, efecto, cara, giro);
     }
   } else {
     cabeza.visible = tapaCara.visible = false;
     for (const objeto of activos.values()) objeto.visible = false;
+  }
+  for (const [efecto, objeto] of activos) {
+    if (efecto.pantalla) actualizarPantalla(objeto, efecto, cara);
   }
   const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
   filtros.actualizar(fuente, encendidos, cara && ((i) => punto(cara, i)));
