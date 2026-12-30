@@ -1,0 +1,167 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import { efectos } from './efectos/lista.js';
+
+const video = document.getElementById('video');
+const lienzo = document.getElementById('lienzo');
+const aviso = document.getElementById('aviso');
+const botones = document.getElementById('botones');
+
+const renderer = new THREE.WebGLRenderer({ canvas: lienzo, alpha: true, antialias: true });
+const escena = new THREE.Scene();
+const camara = new THREE.OrthographicCamera(0, 1, 1, 0, -5000, 5000);
+escena.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.5));
+const sol = new THREE.DirectionalLight(0xffffff, 1.5);
+sol.position.set(0.3, 0.5, 1);
+escena.add(sol);
+
+// Cabeza invisible: tapa lo que queda por detrás (las patillas de los lentes)
+const cabeza = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 32, 24),
+  new THREE.MeshBasicMaterial({ colorWrite: false })
+);
+cabeza.renderOrder = -1;
+cabeza.visible = false;
+escena.add(cabeza);
+const activos = new Map(); // efecto -> dibujo en pantalla
+
+// Deja el modelo midiendo 1 de ancho y centrado en su punto de apoyo
+function normalizar(modelo, efecto) {
+  const caja = new THREE.Box3().setFromObject(modelo);
+  const tam = caja.getSize(new THREE.Vector3());
+  const centro = caja.getCenter(new THREE.Vector3());
+  if (efecto.apoyaAdelante) centro.z = caja.max.z; // lentes: manda el frente
+  if (!efecto.origenPropio) modelo.position.sub(centro);
+  const grupo = new THREE.Group();
+  grupo.add(modelo);
+  grupo.scale.setScalar(1 / tam.x);
+  return grupo;
+}
+
+function imagenPlana(textura) {
+  textura.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: textura, transparent: true, depthTest: false });
+  const malla = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  malla.renderOrder = 1;
+  return malla;
+}
+
+// Orden: modelo 3D (.glb), si no hay, imagen (.png), si no, el dibujo de prueba
+function crearDibujo(efecto) {
+  const raiz = new THREE.Group();
+  raiz.visible = false;
+  const prueba = normalizar(efecto.modeloDePrueba(THREE), efecto);
+  raiz.add(prueba);
+  const reemplazar = (objeto, es3D) => {
+    raiz.clear();
+    raiz.add(objeto);
+    raiz.userData.plano = !es3D;
+  };
+  new GLTFLoader().load(
+    `efectos/${efecto.modelo}`,
+    (gltf) => reemplazar(normalizar(gltf.scene, efecto), true),
+    undefined,
+    () => new THREE.TextureLoader().load(`efectos/${efecto.imagen}`,
+      (t) => reemplazar(imagenPlana(t), false), undefined, () => {})
+  );
+  return raiz;
+}
+
+for (const efecto of efectos) {
+  const boton = document.createElement('button');
+  boton.textContent = efecto.nombre;
+  boton.onclick = () => {
+    if (activos.has(efecto)) {
+      escena.remove(activos.get(efecto));
+      activos.delete(efecto);
+    } else {
+      const malla = crearDibujo(efecto);
+      escena.add(malla);
+      activos.set(efecto, malla);
+    }
+    boton.classList.toggle('activo');
+  };
+  botones.appendChild(boton);
+}
+
+// Punto de la cara en píxeles, espejado como en una selfie (x, y, profundidad)
+function punto(cara, i) {
+  const W = video.videoWidth, H = video.videoHeight;
+  return new THREE.Vector3((1 - cara[i].x) * W, (1 - cara[i].y) * H, -cara[i].z * W);
+}
+
+// Hacia dónde mira la cabeza, espejado
+function giroDeCabeza(matriz) {
+  const q = new THREE.Quaternion();
+  new THREE.Matrix4().fromArray(matriz.data).decompose(new THREE.Vector3(), q, new THREE.Vector3());
+  return q.set(q.x, -q.y, -q.z, q.w);
+}
+
+function acomodar(objeto, efecto, cara, giro) {
+  const anchoCara = punto(cara, 234).distanceTo(punto(cara, 454));
+  objeto.position.copy(punto(cara, efecto.punto));
+  if (efecto.desplazamiento) {
+    const corrimiento = new THREE.Vector3(...efecto.desplazamiento);
+    objeto.position.add(corrimiento.applyQuaternion(giro).multiplyScalar(anchoCara));
+  }
+  objeto.scale.setScalar(anchoCara * efecto.ancho);
+  if (objeto.userData.plano) {
+    // La imagen plana solo se inclina, no se da vuelta
+    objeto.rotation.set(0, 0, new THREE.Euler().setFromQuaternion(giro, 'YXZ').z);
+  } else {
+    objeto.quaternion.copy(giro);
+  }
+  objeto.visible = true;
+}
+
+function acomodarCabeza(cara, giro) {
+  const anchoCara = punto(cara, 234).distanceTo(punto(cara, 454));
+  cabeza.position.copy(punto(cara, 234)).add(punto(cara, 454)).multiplyScalar(0.5);
+  cabeza.scale.set(0.47, 0.65, 0.42).multiplyScalar(anchoCara);
+  cabeza.quaternion.copy(giro);
+  cabeza.visible = true;
+}
+
+async function arrancar() {
+  if (!navigator.mediaDevices) throw new Error('la cámara solo funciona con https o en localhost');
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+
+  const archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const detector = await FaceLandmarker.createFromOptions(archivos, {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
+    runningMode: 'VIDEO',
+    numFaces: 1,
+    outputFacialTransformationMatrixes: true
+  });
+  aviso.textContent = '';
+
+  let ancho = 0, alto = 0;
+  function cuadro() {
+    if (video.videoWidth !== ancho || video.videoHeight !== alto) {
+      ancho = video.videoWidth; alto = video.videoHeight;
+      renderer.setSize(ancho, alto, false);
+      camara.right = ancho; camara.top = alto;
+      camara.updateProjectionMatrix();
+    }
+    const resultado = detector.detectForVideo(video, performance.now());
+    const cara = resultado.faceLandmarks[0];
+    if (cara) {
+      const giro = giroDeCabeza(resultado.facialTransformationMatrixes[0]);
+      acomodarCabeza(cara, giro);
+      for (const [efecto, objeto] of activos) acomodar(objeto, efecto, cara, giro);
+    } else {
+      cabeza.visible = false;
+      for (const objeto of activos.values()) objeto.visible = false;
+    }
+    renderer.render(escena, camara);
+    requestAnimationFrame(cuadro);
+  }
+  cuadro();
+}
+
+arrancar().catch((e) => {
+  aviso.textContent = 'No se pudo arrancar: ' + e.message;
+});

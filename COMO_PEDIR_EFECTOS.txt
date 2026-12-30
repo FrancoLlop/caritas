@@ -1,0 +1,20 @@
+CÓMO PEDIR UN EFECTO NUEVO
+Cambiá lo que está entre corchetes.
+
+EN 3D (gira con la cabeza)
+  Haceme un modelo 3D de [un sombrero] para un filtro de cara, en un solo
+  archivo .glb con las texturas incluidas. Solo el objeto, sin cabeza ni
+  persona. Mirando de frente hacia +Z, con +Y hacia arriba, centrado.
+  Liviano: menos de 20.000 triángulos y menos de 5 MB.
+  Nombre del archivo: [sombrero.glb]
+
+PLANO (imagen)
+  Haceme [un bigote] para un filtro de cara. PNG de 1024x1024 con fondo
+  transparente de verdad, visto de frente, centrado, ocupando casi todo el
+  ancho, sin cara ni persona y sin sombra. Nombre del archivo: [bigote.png]
+
+Lentes y nariz: guardá el archivo en "efectos" como lentes.glb o
+nariz_payaso.glb (o .png) y reemplaza solo al de prueba.
+
+Efecto nuevo: mandame el archivo a mí (Claude) y decime:
+  Sumá este efecto: [sombrero], va en [arriba de la cabeza].
