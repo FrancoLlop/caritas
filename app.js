@@ -3,13 +3,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 import { efectos } from './efectos/lista.js';
 import { crearFiltros } from './filtros.js';
+import { sinFondoTrasero } from './efectos/recortar.js';
 
 const video = document.getElementById('video');
 const lienzo = document.getElementById('lienzo');
 const aviso = document.getElementById('aviso');
 const botones = document.getElementById('botones');
 
-const renderer = new THREE.WebGLRenderer({ canvas: lienzo, alpha: true, antialias: true });
+const tactil = matchMedia('(pointer: coarse)').matches; // celu o tablet
+const LADO_VISTA = tactil ? 480 : 960; // lado más largo de la vista en vivo
+const vista = document.createElement('canvas');  // imagen achicada, para ir fluido
+const grande = document.createElement('canvas'); // imagen completa, para la foto
+let W = 0, H = 0; // tamaño de la imagen que se está procesando
+const renderer = new THREE.WebGLRenderer({ canvas: lienzo, alpha: true, antialias: !tactil });
 const escena = new THREE.Scene();
 const camara = new THREE.OrthographicCamera(0, 1, 1, 0, -5000, 5000);
 escena.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.5));
@@ -25,8 +31,21 @@ const cabeza = new THREE.Mesh(
 cabeza.renderOrder = -1;
 cabeza.visible = false;
 escena.add(cabeza);
+
+// Tapa invisible con el contorno real de la cara, para que los sombreros no dejen un hueco raro
+const CONTORNO = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,
+  152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const geoCara = new THREE.BufferGeometry();
+geoCara.setAttribute('position', new THREE.BufferAttribute(new Float32Array((CONTORNO.length + 1) * 3), 3));
+geoCara.setIndex(CONTORNO.flatMap((_, i) => [0, i + 1, ((i + 1) % CONTORNO.length) + 1]));
+const tapaCara = new THREE.Mesh(geoCara,
+  new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }));
+tapaCara.renderOrder = -1;
+tapaCara.frustumCulled = false;
+tapaCara.visible = false;
+escena.add(tapaCara);
 const activos = new Map(); // efecto -> dibujo en pantalla
-const filtros = crearFiltros(video);
+const filtros = crearFiltros();
 escena.add(filtros.fondo);
 
 // Deja el modelo midiendo 1 de ancho y centrado en su punto de apoyo
@@ -64,7 +83,12 @@ function crearDibujo(efecto) {
   };
   new GLTFLoader().load(
     `efectos/${efecto.modelo}`,
-    (gltf) => reemplazar(normalizar(gltf.scene, efecto), true),
+    (gltf) => {
+      if (efecto.sombrero) {
+        gltf.scene.traverse((o) => { if (o.isMesh) o.geometry = sinFondoTrasero(THREE, o.geometry); });
+      }
+      reemplazar(normalizar(gltf.scene, efecto), true);
+    },
     undefined,
     () => new THREE.TextureLoader().load(`efectos/${efecto.imagen}`,
       (t) => reemplazar(imagenPlana(t), false), undefined, () => {})
@@ -97,7 +121,6 @@ for (const efecto of efectos) {
 
 // Punto de la cara en píxeles, espejado como en una selfie (x, y, profundidad)
 function punto(cara, i) {
-  const W = video.videoWidth, H = video.videoHeight;
   return new THREE.Vector3((1 - cara[i].x) * W, (1 - cara[i].y) * H, -cara[i].z * W);
 }
 
@@ -128,26 +151,79 @@ function acomodar(objeto, efecto, cara, giro) {
 function acomodarCabeza(cara, giro) {
   const anchoCara = punto(cara, 234).distanceTo(punto(cara, 454));
   cabeza.position.copy(punto(cara, 234)).add(punto(cara, 454)).multiplyScalar(0.5);
-  cabeza.scale.set(0.47, 0.65, 0.42).multiplyScalar(anchoCara);
+  cabeza.scale.set(0.47, 0.42, 0.42).multiplyScalar(anchoCara); // solo hasta las cejas (patillas)
   cabeza.quaternion.copy(giro);
   cabeza.visible = true;
+
+  const posiciones = geoCara.attributes.position;
+  const centro = punto(cara, 168);
+  posiciones.setXYZ(0, centro.x, centro.y, centro.z - anchoCara * 0.03);
+  CONTORNO.forEach((indice, i) => {
+    const p = punto(cara, indice);
+    posiciones.setXYZ(i + 1, p.x, p.y, p.z);
+  });
+  posiciones.needsUpdate = true;
+  tapaCara.visible = true;
 }
 
-// Junta la cámara (espejada) con los efectos y la descarga como imagen
+// Copia la cámara al lienzo indicado, detecta la cara y dibuja todo a ese tamaño
+let detector = null;
+let crearDetector = null;
+let fallando = false;
+
+function procesar(fuente, ancho, alto) {
+  if (fuente.width !== ancho || fuente.height !== alto) {
+    fuente.width = ancho;
+    fuente.height = alto;
+  }
+  fuente.getContext('2d').drawImage(video, 0, 0, ancho, alto);
+  if (W !== ancho || H !== alto) {
+    W = ancho; H = alto;
+    renderer.setSize(W, H, false);
+    camara.right = W; camara.top = H;
+    camara.updateProjectionMatrix();
+  }
+
+  let resultado = null;
+  if (detector) {
+    try {
+      resultado = detector.detectForVideo(fuente, performance.now());
+    } catch (e) {
+      console.error(e);
+      if (!fallando) usarProcesador(); // la placa gráfica falló
+    }
+  }
+  const cara = resultado?.faceLandmarks[0];
+  if (cara) {
+    const giro = giroDeCabeza(resultado.facialTransformationMatrixes[0]);
+    acomodarCabeza(cara, giro);
+    for (const [efecto, objeto] of activos) {
+      if (!efecto.filtro) acomodar(objeto, efecto, cara, giro);
+    }
+  } else {
+    cabeza.visible = tapaCara.visible = false;
+    for (const objeto of activos.values()) objeto.visible = false;
+  }
+  const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
+  filtros.actualizar(fuente, encendidos, cara && ((i) => punto(cara, i)));
+  renderer.render(escena, camara);
+}
+
+async function usarProcesador() {
+  fallando = true;
+  detector = null;
+  try {
+    detector = await crearDetector('CPU');
+  } catch (e) {
+    aviso.textContent = 'No se pudo detectar la cara: ' + e.message;
+  }
+}
+
+// La foto se procesa con la imagen en resolución completa
 const botonFoto = document.getElementById('foto');
 botonFoto.onclick = () => {
-  const foto = document.createElement('canvas');
-  foto.width = video.videoWidth;
-  foto.height = video.videoHeight;
-  const c = foto.getContext('2d');
-  c.save();
-  c.translate(foto.width, 0);
-  c.scale(-1, 1);
-  c.drawImage(video, 0, 0);
-  c.restore();
-  renderer.render(escena, camara); // redibuja justo antes de copiar
-  c.drawImage(lienzo, 0, 0, foto.width, foto.height);
-  foto.toBlob((blob) => {
+  procesar(grande, video.videoWidth, video.videoHeight);
+  lienzo.toBlob((blob) => {
     const enlace = document.createElement('a');
     enlace.href = URL.createObjectURL(blob);
     enlace.download = `caritas-${Date.now()}.jpg`;
@@ -159,20 +235,47 @@ botonFoto.onclick = () => {
 // Tocar la pantalla esconde los botones; volver a tocar los muestra
 lienzo.addEventListener('click', () => document.body.classList.toggle('oculto'));
 
-async function arrancar() {
+async function abrirCamara() {
   if (!navigator.mediaDevices) throw new Error('la cámara solo funciona con https o en localhost');
-  // En el celu pedimos menos resolución para que vaya fluido
-  const tactil = matchMedia('(pointer: coarse)').matches;
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: 'user', ...(tactil && { width: { ideal: 640 }, height: { ideal: 480 } }) },
-    audio: false
-  });
-  video.srcObject = stream;
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+  } catch (e) {
+    if (e.name === 'NotAllowedError') throw e;
+    return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // sin exigencias
+  }
+}
+
+// Con ?fps al final de la dirección muestra los cuadros por segundo
+const medir = new URLSearchParams(location.search).has('fps');
+
+async function arrancar() {
+  video.srcObject = await abrirCamara();
   await video.play();
+  botonFoto.disabled = false;
+  aviso.textContent = 'Cargando efectos…';
+
+  let ultimo = -1, cuadros = 0, desde = performance.now();
+  function cuadro() {
+    requestAnimationFrame(cuadro);
+    // Solo trabajamos cuando la cámara trae una imagen nueva
+    if (!video.videoWidth || video.currentTime === ultimo) return;
+    ultimo = video.currentTime;
+    const escala = Math.min(1, LADO_VISTA / Math.max(video.videoWidth, video.videoHeight));
+    procesar(vista, Math.round(video.videoWidth * escala), Math.round(video.videoHeight * escala));
+    cuadros++;
+    if (medir && performance.now() - desde > 1000) {
+      aviso.textContent = `${cuadros} fps · ${W}x${H}`;
+      cuadros = 0; desde = performance.now();
+    }
+  }
+  cuadro(); // la cámara ya se ve mientras carga la detección de caras
 
   const archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-  // Con la placa gráfica (GPU) es mucho más rápido; si no se puede, usa el procesador
-  const crearDetector = (delegate) => FaceLandmarker.createFromOptions(archivos, {
+  // En el celu usamos la placa gráfica (GPU); en la compu, el procesador
+  crearDetector = (delegate) => FaceLandmarker.createFromOptions(archivos, {
     baseOptions: {
       modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
       delegate
@@ -181,41 +284,15 @@ async function arrancar() {
     numFaces: 1,
     outputFacialTransformationMatrixes: true
   });
-  const detector = await crearDetector('GPU').catch(() => crearDetector('CPU'));
+  detector = await crearDetector(tactil ? 'GPU' : 'CPU').catch(() => crearDetector('CPU'));
   aviso.textContent = '';
-  botonFoto.disabled = false;
-
-  let ancho = 0, alto = 0, ultimo = -1;
-  function cuadro() {
-    requestAnimationFrame(cuadro);
-    // Solo trabajamos cuando la cámara trae una imagen nueva
-    if (video.currentTime === ultimo) return;
-    ultimo = video.currentTime;
-    if (video.videoWidth !== ancho || video.videoHeight !== alto) {
-      ancho = video.videoWidth; alto = video.videoHeight;
-      renderer.setSize(ancho, alto, false);
-      camara.right = ancho; camara.top = alto;
-      camara.updateProjectionMatrix();
-    }
-    const resultado = detector.detectForVideo(video, performance.now());
-    const cara = resultado.faceLandmarks[0];
-    if (cara) {
-      const giro = giroDeCabeza(resultado.facialTransformationMatrixes[0]);
-      acomodarCabeza(cara, giro);
-      for (const [efecto, objeto] of activos) {
-        if (!efecto.filtro) acomodar(objeto, efecto, cara, giro);
-      }
-    } else {
-      cabeza.visible = false;
-      for (const objeto of activos.values()) objeto.visible = false;
-    }
-    const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
-    filtros.actualizar(encendidos, cara && ((i) => punto(cara, i)));
-    renderer.render(escena, camara);
-  }
-  cuadro();
 }
 
+const problemas = {
+  NotAllowedError: 'El navegador no tiene permiso para usar la cámara.',
+  NotFoundError: 'No se encontró ninguna cámara.',
+  NotReadableError: 'La cámara está ocupada por otro programa o pestaña.'
+};
 arrancar().catch((e) => {
-  aviso.textContent = 'No se pudo arrancar: ' + e.message;
+  aviso.textContent = problemas[e.name] || 'No se pudo arrancar: ' + e.message;
 });

@@ -1,7 +1,8 @@
 export default {
   icono: '🎩', nombre: 'Sombrero blanco',
   modelo: 'sombreroBlanco.glb',
-  zona: 'cabeza',                   // solo un sombrero a la vez
+  zona: 'cabeza',
+  sombrero: true,                   // solo un sombrero a la vez
   punto: 10,                        // arriba de la frente
   ancho: 1.6,                       // tamaño respecto del ancho de la cara
   desplazamiento: [0, 0.2, -0.38], // altura y hacia atrás

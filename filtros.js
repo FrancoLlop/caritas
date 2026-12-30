@@ -1,7 +1,7 @@
 // Filtros que modifican la imagen de la cámara (no ponen un objeto encima)
 import * as THREE from 'three';
 
-export function crearFiltros(video) {
+export function crearFiltros() {
   const u = {
     camara: { value: null },
     tam: { value: new THREE.Vector2() },
@@ -93,13 +93,15 @@ export function crearFiltros(video) {
   return {
     fondo,
     // activos: nombres de los filtros encendidos; punto(i): punto de la cara en píxeles
-    actualizar(activos, punto) {
+    actualizar(fuente, activos, punto) {
       // La cámara se dibuja acá siempre, así imagen y efectos van sincronizados
-      const W = video.videoWidth, H = video.videoHeight;
+      const W = fuente.width, H = fuente.height;
       fondo.visible = true;
-      if (u.tam.value.x !== W || u.tam.value.y !== H) {
+      if (u.camara.value?.image !== fuente || u.tam.value.x !== W || u.tam.value.y !== H) {
         u.camara.value?.dispose();
-        u.camara.value = new THREE.VideoTexture(video);
+        u.camara.value = new THREE.CanvasTexture(fuente);
+        u.camara.value.generateMipmaps = false;
+        u.camara.value.minFilter = THREE.LinearFilter;
         u.tam.value.set(W, H);
         fondo.position.set(W / 2, H / 2, 0);
         fondo.scale.set(W, H, 1);

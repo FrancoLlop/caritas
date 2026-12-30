@@ -1,4 +1,6 @@
 // Sombrero de paja estilo anime: textura pintada, sombreado en bloques y contorno
+import { sinFondoTrasero } from './recortar.js';
+
 function texturaPaja(THREE) {
   const lienzo = document.createElement('canvas');
   lienzo.width = 1024; lienzo.height = 512;
@@ -47,17 +49,23 @@ export default {
       contorno.scale.set(...borde);
       grupo.add(contorno);
     };
-    const paja = toon({ map: texturaPaja(THREE), side: THREE.DoubleSide });
+    const paja = toon({ map: texturaPaja(THREE), side: THREE.FrontSide });
 
-    // Ala
-    pieza(perfil([[0.27, -0.012], [0.4, -0.022], [0.49, -0.035], [0.5, -0.022],
-                  [0.49, -0.012], [0.4, 0.004], [0.27, 0.016]]), paja, [1.018, 1.1, 1.018]);
+    // Ala (con el contorno solo adelante)
+    const ala = perfil([[0.27, -0.012], [0.4, -0.022], [0.49, -0.035], [0.5, -0.022],
+                        [0.49, -0.012], [0.4, 0.004], [0.27, 0.016]]);
+    grupo.add(new THREE.Mesh(sinFondoTrasero(THREE, ala), paja));
+    const borde = new THREE.Mesh(new THREE.TorusGeometry(0.498, 0.006, 8, 64, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x3a2208 }));
+    borde.rotation.x = Math.PI / 2;
+    borde.position.y = -0.024;
+    grupo.add(borde);
     // Copa redondeada
     pieza(perfil([[0.28, 0], [0.272, 0.09], [0.255, 0.15], [0.21, 0.2],
                   [0.13, 0.228], [0.001, 0.238]]), paja, [1.03, 1.03, 1.03]);
     // Cinta roja
     pieza(perfil([[0.286, 0.012], [0.279, 0.085]]),
-          toon({ color: 0xd8232a, side: THREE.DoubleSide }), [1.008, 1, 1.008]);
+          toon({ color: 0xd8232a }), [1.008, 1, 1.008]);
 
     grupo.rotation.x = -0.1; // un poco echado para atrás
     const envoltura = new THREE.Group();
