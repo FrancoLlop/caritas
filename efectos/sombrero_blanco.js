@@ -1,5 +1,5 @@
 export default {
-  nombre: 'Sombrero blanco',
+  icono: '🎩', nombre: 'Sombrero blanco',
   modelo: 'sombreroBlanco.glb',
   zona: 'cabeza',                   // solo un sombrero a la vez
   punto: 10,                        // arriba de la frente

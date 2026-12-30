@@ -25,7 +25,7 @@ function texturaPaja(THREE) {
 }
 
 export default {
-  nombre: 'Sombrero de paja',
+  icono: '👒', nombre: 'Sombrero de paja',
   modelo: 'sombrero_paja.glb',
   imagen: 'sombrero_paja.png',
   zona: 'cabeza',

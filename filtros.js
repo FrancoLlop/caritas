@@ -94,9 +94,9 @@ export function crearFiltros(video) {
     fondo,
     // activos: nombres de los filtros encendidos; punto(i): punto de la cara en píxeles
     actualizar(activos, punto) {
-      fondo.visible = activos.size > 0;
-      if (!fondo.visible) return;
+      // La cámara se dibuja acá siempre, así imagen y efectos van sincronizados
       const W = video.videoWidth, H = video.videoHeight;
+      fondo.visible = true;
       if (u.tam.value.x !== W || u.tam.value.y !== H) {
         u.camara.value?.dispose();
         u.camara.value = new THREE.VideoTexture(video);
@@ -104,6 +104,7 @@ export function crearFiltros(video) {
         fondo.position.set(W / 2, H / 2, 0);
         fondo.scale.set(W, H, 1);
       }
+      u.camara.value.needsUpdate = true;
       u.bocaGrande.value = activos.has('boca') ? 1 : 0;
       u.rayosX.value = activos.has('rayosx') ? 1 : 0;
       u.ojos.value = activos.has('ojos') ? 1 : 0;

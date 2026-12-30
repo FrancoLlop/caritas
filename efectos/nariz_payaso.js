@@ -1,5 +1,5 @@
 export default {
-  nombre: 'Nariz de payaso',
+  icono: '🔴', nombre: 'Nariz de payaso',
   modelo: 'nariz_payaso.glb',
   imagen: 'nariz_payaso.png',
   punto: 4,               // punta de la nariz

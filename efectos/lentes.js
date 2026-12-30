@@ -1,5 +1,5 @@
 export default {
-  nombre: 'Lentes',
+  icono: '👓', nombre: 'Lentes',
   modelo: 'lentes.glb',   // modelo 3D (opcional)
   imagen: 'lentes.png',   // o imagen plana (opcional)
   punto: 168,             // entre los ojos

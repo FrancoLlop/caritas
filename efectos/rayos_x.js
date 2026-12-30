@@ -1,1 +1,1 @@
-export default { nombre: 'Rayos X', filtro: 'rayosx' };
+export default { icono: '💀', nombre: 'Rayos X', filtro: 'rayosx' };

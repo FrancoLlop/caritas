@@ -74,7 +74,9 @@ function crearDibujo(efecto) {
 
 for (const efecto of efectos) {
   const boton = document.createElement('button');
-  boton.textContent = efecto.nombre;
+  const icono = document.createElement('span');
+  icono.textContent = efecto.icono || '✨';
+  boton.append(icono, efecto.nombre);
   boton.onclick = () => {
     if (activos.has(efecto)) {
       escena.remove(activos.get(efecto));
@@ -154,24 +156,41 @@ botonFoto.onclick = () => {
   }, 'image/jpeg', 0.92);
 };
 
+// Tocar la pantalla esconde los botones; volver a tocar los muestra
+lienzo.addEventListener('click', () => document.body.classList.toggle('oculto'));
+
 async function arrancar() {
   if (!navigator.mediaDevices) throw new Error('la cámara solo funciona con https o en localhost');
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+  // En el celu pedimos menos resolución para que vaya fluido
+  const tactil = matchMedia('(pointer: coarse)').matches;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'user', ...(tactil && { width: { ideal: 640 }, height: { ideal: 480 } }) },
+    audio: false
+  });
   video.srcObject = stream;
   await video.play();
 
   const archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-  const detector = await FaceLandmarker.createFromOptions(archivos, {
-    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
+  // Con la placa gráfica (GPU) es mucho más rápido; si no se puede, usa el procesador
+  const crearDetector = (delegate) => FaceLandmarker.createFromOptions(archivos, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+      delegate
+    },
     runningMode: 'VIDEO',
     numFaces: 1,
     outputFacialTransformationMatrixes: true
   });
+  const detector = await crearDetector('GPU').catch(() => crearDetector('CPU'));
   aviso.textContent = '';
   botonFoto.disabled = false;
 
-  let ancho = 0, alto = 0;
+  let ancho = 0, alto = 0, ultimo = -1;
   function cuadro() {
+    requestAnimationFrame(cuadro);
+    // Solo trabajamos cuando la cámara trae una imagen nueva
+    if (video.currentTime === ultimo) return;
+    ultimo = video.currentTime;
     if (video.videoWidth !== ancho || video.videoHeight !== alto) {
       ancho = video.videoWidth; alto = video.videoHeight;
       renderer.setSize(ancho, alto, false);
@@ -193,7 +212,6 @@ async function arrancar() {
     const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
     filtros.actualizar(encendidos, cara && ((i) => punto(cara, i)));
     renderer.render(escena, camara);
-    requestAnimationFrame(cuadro);
   }
   cuadro();
 }

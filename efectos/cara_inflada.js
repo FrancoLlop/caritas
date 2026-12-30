@@ -1,1 +1,1 @@
-export default { nombre: 'Cara inflada', filtro: 'inflada', zona: 'forma' };
+export default { icono: '🎈', nombre: 'Cara inflada', filtro: 'inflada', zona: 'forma' };

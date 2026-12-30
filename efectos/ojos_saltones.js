@@ -1,1 +1,1 @@
-export default { nombre: 'Ojos saltones', filtro: 'ojos' };
+export default { icono: '👀', nombre: 'Ojos saltones', filtro: 'ojos' };
