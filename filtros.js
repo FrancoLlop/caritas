@@ -51,12 +51,12 @@ export function crearFiltros() {
         vec2 p = vUv * tam;
         if (hayCara > 0.5) {
           if (inflada > 0.5) p = deformar(p, centro, vec2(0.85, 1.05), vec2(0.65));
-          if (finita > 0.5) p = deformar(p, centro, vec2(0.85, 1.05), vec2(1.5, 1.0));
+          if (finita > 0.5) p = deformar(p, centro, vec2(0.9, 1.1), vec2(2.1, 1.0));
           if (ojos > 0.5) {
-            p = deformar(p, ojoA, vec2(0.23, 0.2), vec2(0.45));
-            p = deformar(p, ojoB, vec2(0.23, 0.2), vec2(0.45));
+            p = deformar(p, ojoA, vec2(0.3, 0.27), vec2(0.27));
+            p = deformar(p, ojoB, vec2(0.3, 0.27), vec2(0.27));
           }
-          if (bocaGrande > 0.5) p = deformar(p, boca, vec2(0.42, 0.3), vec2(0.45));
+          if (bocaGrande > 0.5) p = deformar(p, boca, vec2(0.58, 0.45), vec2(0.27));
         }
         // La imagen va espejada, como en una selfie
         vec3 color = texture2D(camara, vec2(1.0 - p.x / tam.x, p.y / tam.y)).rgb;
