@@ -8,5 +8,8 @@ import rayosX from './rayos_x.js';
 import ojosSaltones from './ojos_saltones.js';
 import caraFinita from './cara_finita.js';
 import caraInflada from './cara_inflada.js';
+import orejasPerro from './orejas_perro.js';
+import orejasGato from './orejas_gato.js';
+import orejasConejo from './orejas_conejo.js';
 
-export const efectos = [lentes, narizPayaso, sombreroPaja, sombreroBlanco, bocaGrande, rayosX, ojosSaltones, caraFinita, caraInflada];
+export const efectos = [orejasPerro, orejasGato, orejasConejo, lentes, narizPayaso, sombreroPaja, sombreroBlanco, bocaGrande, rayosX, ojosSaltones, caraFinita, caraInflada];

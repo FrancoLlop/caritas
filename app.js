@@ -58,7 +58,7 @@ function normalizar(modelo, efecto) {
   if (!efecto.origenPropio) modelo.position.sub(centro);
   const grupo = new THREE.Group();
   grupo.add(modelo);
-  grupo.scale.setScalar(1 / tam.x);
+  if (!efecto.escalaPropia) grupo.scale.setScalar(1 / tam.x);
   return grupo;
 }
 
@@ -77,6 +77,7 @@ function crearDibujo(efecto) {
   if (efecto.filtro) return raiz; // los filtros no dibujan un objeto
   const prueba = normalizar(efecto.modeloDePrueba(THREE), efecto);
   raiz.add(prueba);
+  if (!efecto.modelo) return raiz; // dibujado en código, no busca archivos
   const reemplazar = (objeto, es3D) => {
     raiz.clear();
     raiz.add(objeto);
@@ -147,6 +148,19 @@ function acomodar(objeto, efecto, cara, giro) {
     objeto.quaternion.copy(giro);
   }
   objeto.visible = true;
+  if (efecto.animar) animar(objeto, efecto, anchoCara);
+}
+
+// Le pasa a la animación el tiempo y cuánto se movió la cabeza desde el cuadro anterior
+function animar(objeto, efecto, anchoCara) {
+  const t = performance.now() / 1000;
+  const antes = objeto.userData.antes || { t, x: objeto.position.x, y: objeto.position.y };
+  const dt = Math.min(t - antes.t, 0.1);
+  const vx = (objeto.position.x - antes.x) / anchoCara;
+  const vy = (objeto.position.y - antes.y) / anchoCara;
+  objeto.userData.antes = { t, x: objeto.position.x, y: objeto.position.y };
+  // children[0] es el envoltorio; adentro está lo que armó el efecto
+  efecto.animar(objeto.children[0].children[0], { t, dt, vx, vy });
 }
 
 function acomodarCabeza(cara, giro) {
