@@ -76,6 +76,10 @@ for (const efecto of efectos) {
       escena.remove(activos.get(efecto));
       activos.delete(efecto);
     } else {
+      // Si otro efecto ocupa la misma zona, se saca primero
+      for (const otro of activos.keys()) {
+        if (efecto.zona && otro.zona === efecto.zona) botones.children[efectos.indexOf(otro)].click();
+      }
       const malla = crearDibujo(efecto);
       escena.add(malla);
       activos.set(efecto, malla);

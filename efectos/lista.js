@@ -2,5 +2,6 @@
 import lentes from './lentes.js';
 import narizPayaso from './nariz_payaso.js';
 import sombreroPaja from './sombrero_paja.js';
+import sombreroBlanco from './sombrero_blanco.js';
 
-export const efectos = [lentes, narizPayaso, sombreroPaja];
+export const efectos = [lentes, narizPayaso, sombreroPaja, sombreroBlanco];

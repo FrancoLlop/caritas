@@ -28,6 +28,7 @@ export default {
   nombre: 'Sombrero de paja',
   modelo: 'sombrero_paja.glb',
   imagen: 'sombrero_paja.png',
+  zona: 'cabeza',
   punto: 10,                        // arriba de la frente
   ancho: 1.9,                       // tamaño respecto del ancho de la cara
   desplazamiento: [0, -0.04, -0.38], // altura y hacia atrás
