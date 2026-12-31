@@ -20,7 +20,9 @@ const grande = document.createElement('canvas'); // imagen completa, para la fot
 const entrada = document.createElement('canvas');
 const lapizEntrada = entrada.getContext('2d', { willReadFrequently: true });
 let ultimoResultado = null, saltear = 0, msDetector = 0, msDibujo = 0;
-let W = 0, H = 0; // tamaño de la imagen que se está procesando
+let W = 0, H = 0;
+let espejo = true; // la frontal se ve como en un espejo; la trasera, tal cual
+let lado = 'user';  // cámara pedida: 'user' (frontal) o 'environment' (trasera) // tamaño de la imagen que se está procesando
 const renderer = new THREE.WebGLRenderer({ canvas: lienzo, alpha: true, antialias: !tactil });
 const escena = new THREE.Scene();
 const camara = new THREE.OrthographicCamera(0, 1, 1, 0, -5000, 5000);
@@ -163,14 +165,14 @@ for (const efecto of efectos) {
 
 // Punto de la cara en píxeles, espejado como en una selfie (x, y, profundidad)
 function punto(cara, i) {
-  return new THREE.Vector3((1 - cara[i].x) * W, (1 - cara[i].y) * H, -cara[i].z * W);
+  return new THREE.Vector3((espejo ? 1 - cara[i].x : cara[i].x) * W, (1 - cara[i].y) * H, -cara[i].z * W);
 }
 
 // Hacia dónde mira la cabeza, espejado
 function giroDeCabeza(matriz) {
   const q = new THREE.Quaternion();
   new THREE.Matrix4().fromArray(matriz.data).decompose(new THREE.Vector3(), q, new THREE.Vector3());
-  return q.set(q.x, -q.y, -q.z, q.w);
+  return espejo ? q.set(q.x, -q.y, -q.z, q.w) : q;
 }
 
 function acomodar(objeto, efecto, cara, giro) {
@@ -247,8 +249,8 @@ function procesar(fuente, ancho, alto, esFoto = false) {
   // Si el detector es lento, no se usa en todos los cuadros: así la imagen sigue fluida
   if (detector && (esFoto || saltear <= 0)) {
     const antes = performance.now();
-    const lado = modo === 'liviano' ? 256 : 480;
-    const escala = lado / Math.max(ancho, alto);
+    const maximo = modo === 'liviano' ? 256 : 480;
+    const escala = maximo / Math.max(ancho, alto);
     const an = Math.round(ancho * escala), al = Math.round(alto * escala);
     if (entrada.width !== an || entrada.height !== al) { entrada.width = an; entrada.height = al; }
     lapizEntrada.drawImage(video, 0, 0, an, al);
@@ -280,7 +282,7 @@ function procesar(fuente, ancho, alto, esFoto = false) {
     if (efecto.pantalla) actualizarPantalla(objeto, efecto, cara);
   }
   const encendidos = new Set([...activos.keys()].map((e) => e.filtro).filter(Boolean));
-  filtros.actualizar(fuente, encendidos, cara && ((i) => punto(cara, i)));
+  filtros.actualizar(fuente, encendidos, cara && ((i) => punto(cara, i)), espejo);
   renderer.render(escena, camara);
   msDibujo = performance.now() - antesDeDibujar;
 }
@@ -315,7 +317,7 @@ async function abrirCamara() {
   if (!navigator.mediaDevices) throw new Error('la cámara solo funciona con https o en localhost');
   try {
     return await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: lado, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     });
   } catch (e) {
@@ -323,6 +325,37 @@ async function abrirCamara() {
     return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // sin exigencias
   }
 }
+
+// Prende la cámara elegida y ajusta el espejo según la que realmente se abrió
+async function usarCamara() {
+  video.srcObject = await abrirCamara();
+  await video.play();
+  const pista = video.srcObject.getVideoTracks()[0];
+  espejo = pista.getSettings().facingMode !== 'environment';
+  ultimoResultado = null;
+  saltear = 0;
+  // Enfoque automático continuo, si la cámara lo permite
+  if (pista.getCapabilities?.().focusMode?.includes('continuous')) {
+    pista.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  }
+}
+
+const botonGirar = document.getElementById('girar');
+botonGirar.onclick = async () => {
+  botonGirar.disabled = botonFoto.disabled = true;
+  const anterior = lado;
+  lado = lado === 'user' ? 'environment' : 'user';
+  video.srcObject.getTracks().forEach((p) => p.stop()); // el celu no abre dos a la vez
+  try {
+    await usarCamara();
+  } catch (e) {
+    lado = anterior;
+    await usarCamara();
+    aviso.textContent = 'No se pudo cambiar de cámara.';
+    setTimeout(() => { aviso.textContent = ''; }, 3000);
+  }
+  botonGirar.disabled = botonFoto.disabled = false;
+};
 
 // Con ?fps al final de la dirección muestra los cuadros por segundo
 const opciones = new URLSearchParams(location.search);
@@ -353,9 +386,11 @@ function prefiereLiviano() {
 }
 
 async function arrancar() {
-  video.srcObject = await abrirCamara();
-  await video.play();
+  await usarCamara();
   botonFoto.disabled = false;
+  // El botón de girar solo aparece si hay más de una cámara
+  const equipos = await navigator.mediaDevices.enumerateDevices();
+  botonGirar.hidden = equipos.filter((d) => d.kind === 'videoinput').length < 2;
   aviso.textContent = 'Cargando efectos…';
 
   let archivos = null, ultimo = -1, cuadros = 0, desde = performance.now();

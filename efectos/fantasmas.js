@@ -16,13 +16,16 @@ function fantasma(c, x, y, r, t) {
   c.beginPath(); c.ellipse(x, y + r * 0.48, r * 0.17, r * 0.26, 0, 0, Math.PI * 2); c.fill();
 }
 
+let nivel = 0, antes = 0; // fuerza de la señal, de 0 a 1
+
 export default {
   icono: '👻', nombre: 'Fantasmas',
   // Dibuja sobre toda la pantalla. cara: { x, y, ancho } en este lienzo, o null
   pantalla(c, W, H, t, cara) {
-    // La señal sube y baja en ciclos de 9 segundos, con un poco de temblor
-    const nivel = Math.max(0, Math.min(1,
-      0.5 - 0.52 * Math.cos((t * Math.PI * 2) / 9) + Math.sin(t * 17) * 0.04 + Math.sin(t * 5.3) * 0.04));
+    // La señal sube mientras hay una cara a la vista y baja cuando no la hay
+    const dt = Math.min(Math.max(t - antes, 0), 0.25);
+    antes = t;
+    nivel = cara ? Math.min(1, nivel + dt / 1.5) : Math.max(0, nivel - dt / 0.6);
     const color = (alfa) => `hsla(${Math.round(120 * (1 - nivel))},100%,50%,${alfa})`;
     const u = Math.min(W, H);
     c.clearRect(0, 0, W, H);
@@ -35,8 +38,14 @@ export default {
     c.fillStyle = color(0.35);
     c.fillRect(0, (t * H * 0.35) % H, W, u * 0.015);
 
-    // Fantasma: asoma al costado de la cabeza cuando la señal está alta
-    if (nivel > 0.72) {
+    // Recuadro sobre la cara detectada y fantasma asomado al costado
+    if (cara) {
+      const r = cara.ancho * 0.65;
+      c.strokeStyle = color(1);
+      c.lineWidth = u * 0.008;
+      c.strokeRect(cara.x - r, cara.y - r * 1.15, r * 2, r * 2.3);
+    }
+    if (cara && nivel > 0.72) {
       const ancho = cara ? cara.ancho : u * 0.4;
       const izquierda = cara && cara.x > W / 2;
       const x = cara ? cara.x + (izquierda ? -1 : 1) * ancho * 0.95 : W * 0.75;
@@ -58,7 +67,7 @@ export default {
     c.textAlign = 'center';
     c.font = `bold ${Math.round(u * 0.055)}px monospace`;
     c.fillStyle = color(1);
-    const texto = nivel > 0.75 ? '¡FANTASMA!' : nivel > 0.4 ? 'ALGO SE ACERCA…' : 'BUSCANDO…';
+    const texto = !cara ? 'NO SE DETECTA NADA' : nivel > 0.75 ? '¡FANTASMA DETECTADO!' : 'ALGO SE ACERCA…';
     c.fillText(texto, W / 2, y0 + u * 0.15);
   }
 };

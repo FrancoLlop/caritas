@@ -5,7 +5,7 @@ export function crearFiltros() {
   const u = {
     camara: { value: null },
     tam: { value: new THREE.Vector2() },
-    bocaGrande: { value: 0 }, rayosX: { value: 0 }, hayCara: { value: 0 },
+    espejo: { value: 1 }, bocaGrande: { value: 0 }, rayosX: { value: 0 }, hayCara: { value: 0 },
     ojos: { value: 0 }, finita: { value: 0 }, inflada: { value: 0 },
     centro: { value: new THREE.Vector2() },
     boca: { value: new THREE.Vector2() },
@@ -25,7 +25,7 @@ export function crearFiltros() {
       uniform sampler2D camara;
       uniform vec2 tam, boca, ojoA, ojoB, nariz;
       uniform float bocaGrande, rayosX, hayCara, ancho, angulo;
-      uniform float ojos, finita, inflada;
+      uniform float ojos, finita, inflada, espejo;
       uniform vec2 centro;
       varying vec2 vUv;
 
@@ -58,8 +58,9 @@ export function crearFiltros() {
           }
           if (bocaGrande > 0.5) p = deformar(p, boca, vec2(0.58, 0.45), vec2(0.27));
         }
-        // La imagen va espejada, como en una selfie
-        vec3 color = texture2D(camara, vec2(1.0 - p.x / tam.x, p.y / tam.y)).rgb;
+        // Con la cámara frontal la imagen va espejada, como en una selfie
+        float x = p.x / tam.x;
+        vec3 color = texture2D(camara, vec2(espejo > 0.5 ? 1.0 - x : x, p.y / tam.y)).rgb;
 
         if (rayosX > 0.5) {
           float gris = 1.0 - dot(color, vec3(0.3, 0.59, 0.11));
@@ -93,7 +94,8 @@ export function crearFiltros() {
   return {
     fondo,
     // activos: nombres de los filtros encendidos; punto(i): punto de la cara en píxeles
-    actualizar(fuente, activos, punto) {
+    actualizar(fuente, activos, punto, espejo) {
+      u.espejo.value = espejo ? 1 : 0;
       // La cámara se dibuja acá siempre, así imagen y efectos van sincronizados
       const W = fuente.width, H = fuente.height;
       fondo.visible = true;
@@ -124,7 +126,8 @@ export function crearFiltros() {
       medio(u.nariz.value, 4, 4);
       medio(u.centro.value, 10, 152);
       u.ancho.value = punto(234).distanceTo(punto(454));
-      u.angulo.value = Math.atan2(u.ojoA.value.y - u.ojoB.value.y, u.ojoA.value.x - u.ojoB.value.x);
+      const signo = espejo ? 1 : -1; // sin espejo, los ojos quedan al revés
+      u.angulo.value = Math.atan2(signo * (u.ojoA.value.y - u.ojoB.value.y), signo * (u.ojoA.value.x - u.ojoB.value.x));
     }
   };
 }
